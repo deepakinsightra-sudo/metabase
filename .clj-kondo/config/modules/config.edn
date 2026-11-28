@@ -4408,6 +4408,7 @@
            premium-features
            queries
            query-processor
+           remote-sync
            request
            revisions
            segments.schema
@@ -4500,6 +4501,7 @@
    :api  #{metabase-enterprise.lint.api}
    :uses #{api
            lib.schema
+           settings
            util
            enterprise/dependencies}}
 

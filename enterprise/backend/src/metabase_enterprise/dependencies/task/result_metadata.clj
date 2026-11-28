@@ -49,7 +49,7 @@
   "Run a batch of the UpdateResultMetadata job now rather than on its schedule; with `depended-on-only?`, of only the
   cards something depends on."
   [opts :- ::dependencies.schema/job-opts]
-  (task.util/run-batch-in-place! (assoc job :run-batch! #(run-batch! (merge % opts)))))
+  (task.util/run-batch-in-place! job opts))
 
 (mu/defn enabled? :- :boolean
   "Whether the UpdateResultMetadata job runs."

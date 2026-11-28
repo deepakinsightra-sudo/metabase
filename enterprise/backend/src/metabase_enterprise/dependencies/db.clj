@@ -11,6 +11,7 @@
    [metabase.funnysql.util :as funnysql.util]
    [metabase.lib.schema.id :as lib.schema.id]
    [metabase.models.interface :as mi]
+   [metabase.remote-sync.core :as remote-sync]
    [metabase.util :as u]
    [metabase.util.log :as log]
    [metabase.util.malli :as mu]
@@ -661,6 +662,15 @@
                                       [:= :dep.to_entity_type (name entity-type)]
                                       [:= :dep.to_entity_id id-field]]}])
 
+(mu/defn- synced-clause
+  "Whether remote sync syncs the entity of `entity-type` in the table aliased `table-alias`, as Honey SQL."
+  [entity-type :- ::deps.dependency-types/dependency-types
+   table-alias :- :keyword]
+  (let [model (dependencies/entity-model entity-type)]
+    (if (some #{model} (remote-sync/synced-models))
+      (remote-sync/synced-filter-clause model table-alias nil)
+      [:= 1 0])))
+
 (def ^:private PendingStatusesOpts
   [:merge ::dependencies.schema/job-opts
    [:map {:closed true}
@@ -672,12 +682,13 @@
   given up on and that counts a write or records a version of the job's logic below `current-version`, those last,
   with their `stale` counts, nil without a status; `user-mbql-only?` narrows cards to MBQL ones that Metabase did not create itself, and `dependency-version`
   to the entities whose dependencies are current. `reported-only?` narrows them to the ones that are neither archived
-  nor internal content, and `depended-on-only?` to the ones something depends on."
+  nor internal content, `depended-on-only?` to the ones something depends on, and `synced-only?` to the ones remote
+  sync syncs."
   [entity-type     :- ::deps.dependency-types/dependency-types
    status-model    :- StatusModel
    batch-size      :- ms/PositiveInt
    current-version :- ms/PositiveInt
-   {:keys [user-mbql-only? dependency-version reported-only? depended-on-only?]} :- PendingStatusesOpts]
+   {:keys [user-mbql-only? dependency-version reported-only? depended-on-only? synced-only?]} :- PendingStatusesOpts]
   (let [table-name (t2/table-name (dependencies/entity-model entity-type))
         id-field   (u/qualified-key table-name :id)
         outdated   [:< :status.analysis_version current-version]]
@@ -696,7 +707,8 @@
                          dependency-version (conj (current-dependencies-clause
                                                    entity-type id-field dependency-version))
                          reported-only?     (conj (reported-clause entity-type table-name))
-                         depended-on-only?  (conj (depended-on-clause entity-type id-field)))
+                         depended-on-only?  (conj (depended-on-clause entity-type id-field))
+                         synced-only?       (conj (synced-clause entity-type table-name)))
             :order-by  [[[:case outdated [:inline 1] :else [:inline 0]]]]
             :limit     batch-size}))))
 
@@ -784,11 +796,12 @@
 (mu/defn take-pending-dependency-statuses! :- [:sequential ::dependencies.schema/pending-status]
   "Up to `batch-size` entities of the type `entity-type` without a DependencyStatus, or whose status counts a write or
   records a version of the dependency logic below `current-version`, outdated ones last, with the `stale` count the job
-  clears afterwards."
+  clears afterwards; with `synced-only?`, only the ones remote sync syncs."
   [entity-type     :- ::deps.dependency-types/dependency-types
    batch-size      :- ms/PositiveInt
-   current-version :- ms/PositiveInt]
-  (take-pending-statuses! entity-type :model/DependencyStatus batch-size current-version {}))
+   current-version :- ms/PositiveInt
+   opts            :- ::dependencies.schema/job-opts]
+  (take-pending-statuses! entity-type :model/DependencyStatus batch-size current-version opts))
 
 ;;; ------------------------------------------- Result metadata job -------------------------------------------
 
@@ -967,8 +980,10 @@
                                                    [:collection_id {:optional true} [:maybe ms/PositiveInt]]
                                                    [:given_up      [:maybe :boolean]]]]
   "The entities of `entity-type` whose analysis failed or whose dependencies the dependency job gave up computing, with
-  `given_up` true for the latter, excluding archived and internal content."
-  [entity-type :- (into [:enum] (keys reported-entity-columns))]
+  `given_up` true for the latter, excluding archived and internal content; with `synced-only?`, only the ones remote
+  sync syncs."
+  [entity-type            :- (into [:enum] (keys reported-entity-columns))
+   {:keys [synced-only?]} :- ::dependencies.schema/findings-opts]
   (let [model (dependencies/entity-model entity-type)]
     (t2/query {:select    (cond-> [:entity.id :entity.entity_id :entity.name [:ds.terminal :given_up]]
                             (:collection? (reported-entity-columns entity-type)) (conj :entity.collection_id))
@@ -981,11 +996,12 @@
                            [:and
                             [:= :ds.entity_id :entity.id]
                             [:= :ds.entity_type (name entity-type)]]]
-               :where     [:and
-                           [:or
-                            [:= :af.result false]
-                            [:= :ds.terminal true]]
-                           (reported-clause entity-type :entity)]
+               :where     (cond-> [:and
+                                   [:or
+                                    [:= :af.result false]
+                                    [:= :ds.terminal true]]
+                                   (reported-clause entity-type :entity)]
+                            synced-only? (conj (synced-clause entity-type :entity)))
                :order-by  [[:entity.id :asc]]})))
 
 ;;; --------------------------------------------- Analysis finding errors ---------------------------------------------

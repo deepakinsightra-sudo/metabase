@@ -20,13 +20,16 @@
 
 ;;; ------------------------------------------- Draining the jobs -------------------------------------------
 
-(def ^:private job-batches
+(mu/defn- job-batches :- [:sequential [:fn ifn?]]
   "The jobs' batches, in the order work flows between them. The last two take only what [[failed-entities]] can depend
   on, leaving the rest to their scheduled runs: an entity's analysis reads its upstreams' result metadata, never its
-  own. Dependencies are computed for every entity, since they say which cards something depends on."
-  [task.dependency/run-batch-in-place!
+  own. Dependencies are computed for every entity, since they say which cards something depends on, or with
+  `synced-only?` for the synced ones only, since remote sync refuses to push synced content that depends on content it
+  doesn't sync."
+  [{:keys [synced-only?] :or {synced-only? false}} :- ::dependencies.schema/findings-opts]
+  [#(task.dependency/run-batch-in-place! {:synced-only? synced-only?})
    #(task.result-metadata/run-batch-in-place! {:depended-on-only? true})
-   #(task.analysis-finding/run-batch-in-place! {:reported-only? true})])
+   #(task.analysis-finding/run-batch-in-place! {:reported-only? true :synced-only? synced-only?})])
 
 (def ^:private jobs-enabled?
   [task.dependency/enabled?
@@ -38,22 +41,24 @@
            {:status-code 503}))
 
 (mu/defn drain-pending! :- :nil
-  "Run the jobs until none has work left. Throws a 503 when Metabase is in read-only mode or a job is disabled."
-  []
+  "Run the jobs until none has work left for [[failed-entities]] of the same `opts`. Throws a 503 when Metabase is in
+  read-only mode or a job is disabled."
+  [opts :- ::dependencies.schema/findings-opts]
   (when (cloud-migration/read-only-mode)
     (throw (ex-info (tru "The analysis cannot run while Metabase is in read-only mode.")
                     {:status-code 503})))
   (when-not (every? #(%) jobs-enabled?)
     (throw (job-disabled-error)))
-  (loop [job 0, idle 0]
-    ;; stop only once every job in a row is idle, so neither work a job leaves for a later one nor a write made
-    ;; meanwhile is left pending
-    (when (< idle (count job-batches))
-      (case ((job-batches job))
-        :worked   (recur job 0)
-        :idle     (recur (rem (inc job) (count job-batches)) (inc idle))
-        ;; a batch size can change mid-drain
-        :disabled (throw (job-disabled-error))))))
+  (let [batches (job-batches opts)]
+    (loop [job 0, idle 0]
+      ;; stop only once every job in a row is idle, so neither work a job leaves for a later one nor a write made
+      ;; meanwhile is left pending
+      (when (< idle (count batches))
+        (case ((batches job))
+          :worked   (recur job 0)
+          :idle     (recur (rem (inc job) (count batches)) (inc idle))
+          ;; a batch size can change mid-drain
+          :disabled (throw (job-disabled-error)))))))
 
 ;;; ------------------------------------------- Reading the findings -------------------------------------------
 
@@ -147,8 +152,9 @@
    :cause  nil})
 
 (mu/defn- failed-entities-of-type :- [:sequential ::failed-entity]
-  [entity-type :- ::analyzed-type]
-  (let [rows   (dependencies.db/failed-analysis-entities entity-type)
+  [entity-type :- ::analyzed-type
+   opts        :- ::dependencies.schema/findings-opts]
+  (let [rows   (dependencies.db/failed-analysis-entities entity-type opts)
         errors (errors-by-id entity-type (mapv :id rows))]
     (mapv (fn [{:keys [id given_up] :as row}]
             {:type          entity-type
@@ -163,6 +169,7 @@
 
 (mu/defn failed-entities :- [:sequential ::failed-entity]
   "Every entity whose stored analysis failed or whose dependencies could not be computed, with its errors, excluding
-  archived and internal content. Call [[drain-pending!]] first for current results."
-  []
-  (into [] (mapcat failed-entities-of-type) (deps.analysis-finding/analyzed-types)))
+  archived and internal content, and with `synced-only?` the entities remote sync doesn't sync. Call [[drain-pending!]]
+  with the same `opts` first for current results."
+  [opts :- ::dependencies.schema/findings-opts]
+  (into [] (mapcat #(failed-entities-of-type % opts)) (deps.analysis-finding/analyzed-types)))
