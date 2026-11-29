@@ -21,12 +21,16 @@
       (semantic.tu/with-test-db! {:mode :mock-indexed}
         (let [card-id (t2/select-one-pk :model/Card :name "Dog Training Guide")
               all     {:models ["card" "dashboard" "table"] :archived? false}]
-          (testing "a matching query is a candidate"
-            (is (=? {:type :candidate}
+          (testing "a matching query is a candidate, with its rank among the rows the filters leave"
+            (is (=? {:type :candidate :details {:distance number? :vector-rank pos-int? :within-cutoff pos-int?}}
                     (diagnose-row! (assoc all :search-string "puppy") "card" card-id))))
           (testing "a query whose embedding is beyond the cosine cutoff is not-matching"
-            (is (=? {:type :not-matching :details {:max-cosine-distance 0.7 :distance number?}}
+            (is (=? {:type :not-matching :details {:max-cosine-distance 0.7 :distance number? :vector-rank pos-int?}}
                     (diagnose-row! (assoc all :search-string "zzzznomatchzzz") "card" card-id))))
+          (testing "under a selection rule that keeps hits past the cutoff, the same row is a candidate"
+            (is (=? {:type :candidate :details {:distance #(> % 0.7)}}
+                    (diagnose-row! (assoc all :search-string "zzzznomatchzzz" :vector-selection :nearest)
+                                   "card" card-id))))
           (testing "excluded by a structural filter, attributed to the specific filter"
             (is (=? {:type :filtered :details {:excluded-by :models}}
                     (diagnose-row! {:models ["dashboard"] :search-string "puppy"} "card" card-id))))
