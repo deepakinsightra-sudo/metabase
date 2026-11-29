@@ -6,6 +6,7 @@
    [metabase.metabot.models.metabot-feedback]
    [metabase.metabot.models.metabot-message]
    [metabase.metabot.models.metabot-prompt]
+   [metabase.metabot.models.metabot-prompt-snapshot]
    [metabase.metabot.models.metabot-source-feedback]
    [metabase.metabot.models.metabot-used-table]
    [metabase.metabot.scope]

@@ -115,6 +115,7 @@
     :model/MetabotInstanceLimit
     :model/MetabotMessage
     :model/MetabotPermissions
+    :model/MetabotPromptSnapshot
     :model/MetabotSourceFeedback
     :model/MetabotUsedTable
     :model/OAuthAccessToken

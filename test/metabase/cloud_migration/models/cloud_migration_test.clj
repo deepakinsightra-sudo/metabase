@@ -213,6 +213,7 @@
           :model/MetabotFeedback
           :model/MetabotMessage
           :model/MetabotPrompt
+          :model/MetabotPromptSnapshot
           :model/MetabotSourceFeedback
           :model/MetabotUsedTable
           :model/ModelIndex
