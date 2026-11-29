@@ -307,6 +307,7 @@
                  :context-block         (some-> @memory-atom memory/context-block)
                  :full-context?         (some-> @memory-atom memory/context-block-full?)
                  :preload-parts         (some-> @memory-atom memory/dialect-preload)
+                 :prompt-fingerprint    (some-> @memory-atom memory/prompt-fingerprint)
                  :context-window-tokens window))
               (catch Exception e
                 (log/error "Failed to finalize assistant turn"
