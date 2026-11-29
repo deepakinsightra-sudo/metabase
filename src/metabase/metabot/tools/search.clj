@@ -9,6 +9,7 @@
    [metabase.metabot.db :as metabot.db]
    [metabase.metabot.scope :as scope]
    [metabase.metabot.search-models :as metabot.search-models]
+   [metabase.metabot.settings :as metabot.settings]
    [metabase.metabot.tmpl :as te]
    [metabase.metabot.tools.core :as tools]
    [metabase.metabot.tools.shared :as shared]
@@ -49,12 +50,13 @@
         ;; the precomputed rollup (present on the appdb/semantic engines); `:data_layer` is table-only.
         ;; assoc-some keeps them off results that don't carry them (e.g. the in-place fallback).
         official? (= "official" (:authority_level collection-info))
-        common-fields {:id          (:id result)
-                       :type        (metabot.search-models/search-model->entity-type model)
-                       :name        (:name result)
-                       :description (:description result)
-                       :updated_at  (:updated_at result)
-                       :created_at  (:created_at result)}]
+        common-fields (cond-> {:id          (:id result)
+                               :type        (metabot.search-models/search-model->entity-type model)
+                               :name        (:name result)
+                               :description (:description result)
+                               :updated_at  (:updated_at result)
+                               :created_at  (:created_at result)}
+                        (:weak_match result) (assoc :weak_match true))]
     (case model
       "database"
       common-fields
@@ -395,6 +397,7 @@
         ;; never returns them, even though the search tools list them as entity types.
         collection-id   (or confined-id collection-id)
         limit           (or limit 50)
+        vector-selection (metabot.settings/metabot-search-vector-selection)
         ;; the user's data lens, computed once for every context built below
         lens            {:is-impersonated-user? (perms/impersonated-user?)
                          :is-sandboxed-user?    (perms/sandboxed-user?)
@@ -413,6 +416,9 @@
                                                           :filter-items-in-personal-collection "exclude-others"
                                                           :context                             :metabot
                                                           :archived                            (boolean archived)})
+                                                  (not= :cutoff vector-selection)
+                                                  (assoc :vector-selection vector-selection
+                                                         :vector-k         (metabot.settings/metabot-search-vector-k))
                                                   use-verified?
                                                   (assoc :curated true)
                                                   weights
@@ -468,22 +474,29 @@
                             (throw (:error (first failed))))
                           (doseq [{:keys [error]} failed]
                             (log/error error "[METABOT-SEARCH] A search query failed; returning the other queries' results")))
-        fused-ranked    (reciprocal-rank-fusion
+        ;; A hit is weak only when every search that found it marked it weak: semantic search marks hits that are far
+        ;; by meaning, and a keyword search that also found one makes it a real match. Weak hits follow the others.
+        strong-ids      (into #{} (comp (mapcat :ranked) (remove :weak_match) (map search-result-id)) outcomes)
+        weak?           #(not (contains? strong-ids (search-result-id %)))
+        fused           (reciprocal-rank-fusion
                          (for [engine-outcome engine-outcomes]
                            (reciprocal-rank-fusion (keep :ranked engine-outcome))))
+        strong-total    (count (remove weak? fused))
+        fused-ranked    (concat (map #(dissoc % :weak_match) (remove weak? fused))
+                                (filter weak? fused))
         ;; Paginate and hydrate the fused ranking exactly once. `search-results` slices to
         ;; [offset, offset+limit) and reports `:total` as the size of the full fused set — so the
         ;; total is knowable even under multi-query fusion, and only the returned page is hydrated.
-        {:keys [data total]} (search/search-results
-                              (search/search-context (merge lens
-                                                            {:search-string      nil
-                                                             :models             search-models
-                                                             :current-user-id    api/*current-user-id*
-                                                             :is-superuser?      api/*is-superuser?*
-                                                             :offset             (or offset 0)
-                                                             :limit              limit}))
-                              search/model-set
-                              (vec fused-ranked))]
+        {:keys [data]}  (search/search-results
+                         (search/search-context (merge lens
+                                                       {:search-string      nil
+                                                        :models             search-models
+                                                        :current-user-id    api/*current-user-id*
+                                                        :is-superuser?      api/*is-superuser?*
+                                                        :offset             (or offset 0)
+                                                        :limit              limit}))
+                         search/model-set
+                         (vec fused-ranked))]
     ;; validate-and-enrich-documents drops stale/unreadable document hits and attaches live write
     ;; permission. Transforms need no such post-filter: they are :visibility :superuser in search, so
     ;; a non-superuser never has one in results to begin with.
@@ -496,7 +509,8 @@
              enrich-with-measure-segment-base-tables
              (validate-and-enrich-documents (boolean archived)))
         (vary-meta assoc
-                   :total total
+                   ;; Weak hits fill a page but don't count as matches, so a page of them doesn't promise more.
+                   :total strong-total
                    :failed-queries (into [] (comp (mapcat :queries) (distinct)) failed)))))
 
 (defn- table-refs->results
@@ -635,6 +649,17 @@
        (str "The search failed for " (str/join ", " (map #(str "\"" (llm-shape/escape-xml %) "\"") failed-queries))
             ", so these results may be incomplete. "
             "If what you need isn't listed, tell the user the search was incomplete."))
+     (when (and (seq results) (some :weak_match results) (not-every? :weak_match results))
+       (str "Results marked weak_match=\"true\" are only loosely related by meaning to the semantic queries. "
+            "Check their names and descriptions before using one."))
+     (when (and (seq results) (every? :weak_match results))
+       ["<no-close-matches>"
+        restrictions
+        (str "None of these results is close in meaning to the semantic queries. They are the nearest ones found. "
+             "Use one only if its name or description fits the request. Otherwise retry once with shorter "
+             "`keyword_queries`: one or two words each, with synonyms as separate entries. If that also finds "
+             "nothing suitable, tell the user instead of searching again.")
+        "</no-close-matches>"])
      (when (empty? results)
        ["<no-results>"
         restrictions

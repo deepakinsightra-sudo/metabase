@@ -121,6 +121,23 @@
   :default    true
   :export?    false)
 
+(defsetting metabot-search-vector-selection
+  "Which vector hits Metabot's and MCP's searches keep from semantic search. `cutoff` drops the hits past the distance
+  cutoff. `floor` keeps the hits within it and tops them up to `metabot-search-vector-k` with the nearest hits past it.
+  `nearest` keeps the `metabot-search-vector-k` nearest hits. Kept hits past the cutoff are marked as weak matches.
+  The rules other than `cutoff` exist to be compared in evals."
+  :type       :keyword
+  :visibility :internal
+  :default    :cutoff
+  :export?    false)
+
+(defsetting metabot-search-vector-k
+  "How many vector hits the `floor` and `nearest` rules of `metabot-search-vector-selection` keep."
+  :type       :integer
+  :visibility :internal
+  :default    10
+  :export?    false)
+
 (defsetting metabot-eval-profiles-enabled?
   "Whether Metabot accepts the profiles that exist only for evals, such as one that answers only in SQL. Set it only on instances that run evals."
   :type       :boolean

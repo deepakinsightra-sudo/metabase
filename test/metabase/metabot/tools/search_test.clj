@@ -172,6 +172,52 @@
          (is (= {:class :recoverable :code ::search/search-failed}
                 (:error (invoke-search [#'search/search-tool] {:keyword_queries ["broken" "also broken"]})))))))))
 
+(def ^:private weak-note
+  (str "Results marked weak_match=\"true\" are only loosely related by meaning to the semantic queries. "
+       "Check their names and descriptions before using one."))
+
+(deftest weak-matches-follow-strong-ones-test
+  (mt/with-premium-features #{:semantic-search}
+    (mt/with-test-user :rasta
+      (do-with-search-stub!
+       [:search.engine/semantic]
+       {"sales pipeline" [{:id 1 :model "card" :name "Pipeline"}
+                          {:id 2 :model "card" :name "Leads" :weak_match true}
+                          {:id 3 :model "card" :name "Opportunities" :weak_match true}]
+        "opportunities"  [{:id 3 :model "card" :name "Opportunities"}]
+        "far away"       [{:id 4 :model "card" :name "Holidays" :weak_match true}]}
+       (fn []
+         (testing "a hit a keyword search also found is not weak, and weak hits come last"
+           (let [{:keys [output structured-output]}
+                 (invoke-search [#'search/search-tool] {:semantic_queries ["sales pipeline"]
+                                                        :keyword_queries  ["opportunities"]})]
+             (is (= [[3 nil] [1 nil] [2 true]] (map (juxt :id :weak_match) (:data structured-output))))
+             (is (str/includes? output "weak_match=\"true\""))
+             (is (= ["Total results: 3" weak-note] (result-notes output)))))
+         (testing "weak hits don't count towards the total that promises more results"
+           (is (= 1 (:total (meta (search/search {:semantic-queries ["sales pipeline"] :limit 1}))))))
+         (testing "a page of only weak hits says that nothing is a close match"
+           (let [notes (result-notes (:output (invoke-search [#'search/search-tool]
+                                                             {:semantic_queries ["far away"]})))]
+             (is (= ["Total results: 1" "<no-close-matches>"] (take 2 notes)))
+             (is (= "</no-close-matches>" (last notes))))))))))
+
+(deftest vector-selection-setting-reaches-the-search-context-test
+  (mt/with-test-user :rasta
+    (let [contexts (atom [])]
+      (mt/with-dynamic-fn-redefs [perms/impersonated-user?     (constantly false)
+                                  perms/sandboxed-user?        (constantly false)
+                                  search.engine/active-engines (constantly [:search.engine/semantic])
+                                  search-core/ranked-results   (fn [ctx] (swap! contexts conj ctx) [])]
+        (testing "the default rule leaves the context as it was"
+          (search/search {:semantic-queries ["orders"]})
+          (is (not-any? :vector-selection @contexts)))
+        (reset! contexts [])
+        (mt/with-temporary-setting-values [metabot-search-vector-selection :nearest
+                                           metabot-search-vector-k         20]
+          (search/search {:semantic-queries ["orders"]})
+          (is (=? [{:vector-selection :nearest :vector-k 20}] @contexts)))))))
+
 (deftest empty-search-explains-itself-test
   (let [explain (fn [tool-var args metabot]
                   (let [{:keys [output structured-output]} (invoke-search [tool-var] args metabot nil)]
