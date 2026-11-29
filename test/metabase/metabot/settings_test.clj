@@ -125,6 +125,8 @@
     (testing "an unknown rule is refused, and the stored one kept"
       (is (thrown-with-msg? clojure.lang.ExceptionInfo #"must be one of cutoff, floor, nearest"
                             (metabot.settings/metabot-search-vector-selection! :top)))
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"must be one of"
+                            (metabot.settings/metabot-search-vector-selection! :typo/nearest)))
       (is (= :floor (metabot.settings/metabot-search-vector-selection)))))
   (testing "an unknown rule from the environment reads as the cutoff"
     (mt/with-temp-env-var-value! ["MB_METABOT_SEARCH_VECTOR_SELECTION" "top"]

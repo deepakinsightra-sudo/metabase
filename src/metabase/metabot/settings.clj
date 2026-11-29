@@ -145,7 +145,7 @@
                     (do (log/warnf "Unknown metabot-search-vector-selection %s; using cutoff" (pr-str rule))
                         :cutoff))))
   :setter     (fn [value]
-                (let [rule (some-> value name keyword)]
+                (let [rule (if (keyword? value) value (some-> value keyword))]
                   (when-not (or (nil? rule) (vector-selection-rules rule))
                     (throw (ex-info (str "metabot-search-vector-selection must be one of "
                                          (str/join ", " (map name (sort vector-selection-rules))))
