@@ -14,6 +14,12 @@
    :output-dir "target/cljs_release/"
    :dev        {:output-dir "target/cljs_dev/"
                 :compiler-options {:reader-features #{:cljs-dev}}}
+   ;; Build these very common literals only once, see metabase.shadow.hooks/share-literals.
+   :release    {:compiler-options {:metabase/shared-literals [{:optional true}
+                                                              {:closed true}
+                                                              [:maybe :string]
+                                                              [:maybe :boolean]]}}
+   :build-hooks [(metabase.shadow.hooks/share-literals)]
    :compiler-options {:reader-features #{:cljs-release}
                       :source-map      true
                       :warnings        {:fn-deprecated false}}
