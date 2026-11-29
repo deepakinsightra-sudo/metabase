@@ -424,7 +424,10 @@ describe("ConversationDetailPage", () => {
     setup({
       ...createConversation([
         userMessage("u1", null, "search orders"),
-        agentMessage("a1", "u1", toolCallPart("a1"), "found 3 orders"),
+        {
+          ...agentMessage("a1", "u1", toolCallPart("a1"), "found 3 orders"),
+          elapsedMs: 10500,
+        },
       ]),
       duration_ms: 10500,
       timings: [
@@ -457,6 +460,10 @@ describe("ConversationDetailPage", () => {
     expect(screen.getByTestId("metabot-message-timing")).toHaveTextContent(
       "Worked for 10.5s · 2 LLM calls (5.2s) · 1 tool call",
     );
+    // the chat's own duration label stays out of the read-only conversation
+    expect(
+      screen.queryByTestId("metabot-reply-duration"),
+    ).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByText("search"));
 

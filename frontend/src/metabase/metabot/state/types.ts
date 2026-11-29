@@ -82,8 +82,6 @@ export type MetabotAgentChainOfThoughtMessage = {
   type: "chain_of_thought";
   steps: MetabotChainStep[];
   finished: boolean;
-  startedAtMs?: number;
-  endedAtMs?: number;
 };
 
 export type MetabotUserChatMessage = MetabotUserTextChatMessage;
@@ -148,6 +146,9 @@ export type MetabotMessage = {
   parts: MetabotMessagePart[];
   status: MetabotMessageStatus;
   contextTokens?: number;
+  // how long the server worked on an agent reply; absent while the reply runs,
+  // on a stopped reply, and on replies the server has no end time for
+  elapsedMs?: number;
 };
 
 export type MetabotToolCall = {
@@ -158,7 +159,7 @@ export type MetabotToolCall = {
 };
 
 export type MetabotChainStep =
-  | { kind: "reasoning"; text: string; startedAtMs?: number }
+  | { kind: "reasoning"; text: string }
   | {
       kind: "tool";
       id: string;
@@ -166,7 +167,6 @@ export type MetabotChainStep =
       title?: string;
       searchResults?: MetabotSearchResults;
       status: "started" | "ended" | "errored";
-      startedAtMs?: number;
     };
 
 // A dashboard Metabot saved. `saveId` tells two saves of the same dashboard apart.

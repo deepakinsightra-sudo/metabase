@@ -196,18 +196,16 @@ export const metabot = createSlice({
         } as any);
       },
     ),
-    reasoningStart: convoReducer(
-      (convo, action: ConvoPayloadAction<{ nowMs?: number }>) => {
-        startChainReasoning(convo, action.payload.nowMs);
-      },
-    ),
+    reasoningStart: convoReducer((convo) => {
+      startChainReasoning(convo);
+    }),
     reasoningDelta: convoReducer(
-      (convo, action: ConvoPayloadAction<{ text: string; nowMs?: number }>) => {
-        appendChainReasoning(convo, action.payload.text, action.payload.nowMs);
+      (convo, action: ConvoPayloadAction<{ text: string }>) => {
+        appendChainReasoning(convo, action.payload.text);
       },
     ),
     addAgentTextDelta: convoReducer(
-      (convo, action: ConvoPayloadAction<{ text: string; nowMs?: number }>) => {
+      (convo, action: ConvoPayloadAction<{ text: string }>) => {
         const hasToolCalls = convo.activeToolCalls.length > 0;
         const message = openAgentMessage(convo);
         const last = message.parts.at(-1);
@@ -217,7 +215,7 @@ export const metabot = createSlice({
         if (canAppend) {
           last.message = last.message + action.payload.text;
         } else {
-          closeChain(convo, action.payload.nowMs);
+          closeChain(convo);
           message.parts.push({
             id: createMessageId(),
             role: "agent",
@@ -237,11 +235,10 @@ export const metabot = createSlice({
           toolName: string;
           title?: string;
           args?: string;
-          nowMs?: number;
         }>,
       ) => {
-        const { toolCallId, toolName, title, args, nowMs } = action.payload;
-        addChainTool(convo, { id: toolCallId, name: toolName, title, nowMs });
+        const { toolCallId, toolName, title, args } = action.payload;
+        addChainTool(convo, { id: toolCallId, name: toolName, title });
         // idempotent: both tool-input-start and tool-input-available are
         // able to signal the start of a tool call
         if (convo.activeToolCalls.some((tc) => tc.id === toolCallId)) {
@@ -258,11 +255,10 @@ export const metabot = createSlice({
           toolName: string;
           title?: string;
           args: string;
-          nowMs?: number;
         }>,
       ) => {
-        const { toolCallId, toolName, title, args, nowMs } = action.payload;
-        addChainTool(convo, { id: toolCallId, name: toolName, title, nowMs });
+        const { toolCallId, toolName, title, args } = action.payload;
+        addChainTool(convo, { id: toolCallId, name: toolName, title });
         const existingMsg = findLastToolCallPart(convo, toolCallId);
         if (existingMsg) {
           // if toolCallStart was called (tool-input-start event is optional)
@@ -280,18 +276,12 @@ export const metabot = createSlice({
           toolCallId: string;
           result?: string;
           isError?: boolean;
-          nowMs?: number;
         }>,
       ) => {
         convo.activeToolCalls = convo.activeToolCalls.map((tc) =>
           tc.id === action.payload.toolCallId ? { ...tc, status: "ended" } : tc,
         );
-        endChainTool(
-          convo,
-          action.payload.toolCallId,
-          action.payload.nowMs,
-          action.payload.isError,
-        );
+        endChainTool(convo, action.payload.toolCallId, action.payload.isError);
 
         // Update the message in messages array with result for debug history
         const message = findLastToolCallPart(convo, action.payload.toolCallId);
@@ -476,6 +466,7 @@ export const metabot = createSlice({
                 }
               : undefined;
           message.contextTokens = contextUsage?.contextTokens;
+          message.elapsedMs = metadata?.elapsedMs;
           convo.contextWindowTokens =
             contextUsage?.contextWindowTokens ?? convo.contextWindowTokens;
 
@@ -526,6 +517,7 @@ export const metabot = createSlice({
               display: action.payload.display,
               serverStarted: action.payload.serverStarted,
             };
+            message.elapsedMs = action.payload.elapsedMs;
           } else {
             message.status = action.meta.aborted
               ? { type: "aborted" }
