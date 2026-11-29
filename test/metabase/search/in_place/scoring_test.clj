@@ -137,6 +137,13 @@
              (map (fn [{[s] :score {:keys [model id]} :result}] [s model id])
                   (sort scoring/compare-score (shuffle results))))))))
 
+(deftest ^:parallel compare-score-indexed-entity-ties-test
+  (testing "indexed entities of two model indexes that share an id still come out in one order"
+    (let [results [{:score [1] :result {:model "indexed-entity" :id 5 :model_index_id 2}}
+                   {:score [1] :result {:model "indexed-entity" :id 5 :model_index_id 1}}]]
+      (is (= [1 2] (map (comp :model_index_id :result) (sort scoring/compare-score results))))
+      (is (= [1 2] (map (comp :model_index_id :result) (sort scoring/compare-score (reverse results))))))))
+
 (deftest ^:parallel top-results-test
   (let [xf (map identity)
         small 10

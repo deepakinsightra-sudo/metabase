@@ -1080,11 +1080,13 @@
   "Keep the vector hits of `docs` that the `:vector-selection` of `search-context` asks for, in their order.
   Mark the kept hits past [[max-cosine-distance]] with `:weak_match`.
   A hit the keyword arm also matched is always kept and never weak.
-  `docs` have passed the permission and collection checks, so a rule that keeps a count of hits counts ones the user
-  can read."
+  `docs` have passed the semantic engine's read and collection checks, so a rule that keeps a count of hits counts ones
+  the user can read.
+  The search pipeline checks more after this, such as query permission on a table, so a kept hit can still be dropped
+  for a user who may read it but not query it."
   [search-context docs]
-  (let [rule        (:vector-selection search-context :cutoff)
-        k           (:vector-k search-context default-vector-k)
+  (let [rule        (or (:vector-selection search-context) :cutoff)
+        k           (or (:vector-k search-context) default-vector-k)
         doc-key     (juxt :model :id)
         vector-only (filter #(and (::distance %) (not (::keyword-match? %))) docs)
         strong?     #(<= (::distance %) max-cosine-distance)
@@ -1417,7 +1419,8 @@
                                                      {:builder-fn jdbc.rs/as-unqualified-lower-maps})
                                   :distance)
                     ;; Where the row ranks among the rows the search's filters leave, before the permission checks,
-                    ;; and how many of those rows fall within the cutoff.
+                    ;; and how many of those rows fall within the cutoff. A collection scope is applied after the SQL,
+                    ;; so a scoped search counts rows outside its collection too.
                     filters   (search-filters search-context)
                     counted   (fn [op bound] [:filter :%count.* {:where [op [:raw distance-sql] bound]}])
                     {:keys [closer within]} (when distance

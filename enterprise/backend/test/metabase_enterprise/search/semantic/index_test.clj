@@ -113,6 +113,9 @@
         (is (= [[7 nil] [8 nil]]
                (mapv (juxt :id :weak_match)
                      (#'semantic.index/select-vector-hits {:vector-selection :nearest :vector-k 1} matched))))))
+    (testing "a rule or count given as nil takes its default"
+      (is (= (select {:vector-selection :cutoff}) (select {:vector-selection nil})))
+      (is (= (select {:vector-selection :nearest :vector-k 10}) (select {:vector-selection :nearest :vector-k nil}))))
     (testing "the private keys are removed"
       (is (every? #(not-any? #{::semantic.index/distance ::semantic.index/keyword-match?} (keys %))
                   (#'semantic.index/select-vector-hits {:vector-selection :nearest :vector-k 2} docs))))))

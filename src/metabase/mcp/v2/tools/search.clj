@@ -487,7 +487,7 @@
    [:offset {:optional true}
     [:maybe [:int {:min 0 :description "Number of results to skip, for paging (default 0)."}]]]
    [:response_format {:optional true}
-    [:maybe [:enum {:description "concise (default) returns {type, id, name, collection_path, description} rows; detailed returns the full search-result rows."} "concise" "detailed"]]]
+    [:maybe [:enum {:description "concise (default) returns {type, id, name, collection_path, description} rows, plus weak_match: true on a row semantic search found only loosely related by meaning; detailed returns the full search-result rows."} "concise" "detailed"]]]
    [:fields {:optional true}
     [:maybe [:sequential [:string {:min 1 :description "Dot-paths picked from the detailed row shape, item-relative (e.g. \"collection.name\"). Mutually exclusive with response_format."}]]]]])
 

@@ -181,8 +181,9 @@
     (mt/with-test-user :rasta
       (do-with-search-stub!
        [:search.engine/semantic]
-       {"sales pipeline" [{:id 1 :model "card" :name "Pipeline"}
-                          {:id 2 :model "card" :name "Leads" :weak_match true}
+       ;; Leads ranks above Pipeline, so only listing weak hits last puts Pipeline first.
+       {"sales pipeline" [{:id 2 :model "card" :name "Leads" :weak_match true}
+                          {:id 1 :model "card" :name "Pipeline"}
                           {:id 3 :model "card" :name "Opportunities" :weak_match true}]
         "opportunities"  [{:id 3 :model "card" :name "Opportunities"}]
         "far away"       [{:id 4 :model "card" :name "Holidays" :weak_match true}]}
@@ -192,7 +193,8 @@
                  (invoke-search [#'search/search-tool] {:semantic_queries ["sales pipeline"]
                                                         :keyword_queries  ["opportunities"]})]
              (is (= [[3 nil] [1 nil] [2 true]] (map (juxt :id :weak_match) (:data structured-output))))
-             (is (str/includes? output "weak_match=\"true\""))
+             (is (str/includes? output "name=\"Leads\" weak_match=\"true\""))
+             (is (not (str/includes? output "name=\"Pipeline\" weak_match")))
              (is (= ["Total results: 3" weak-note] (result-notes output)))))
          (testing "weak hits don't count towards the total that promises more results"
            (is (= 1 (:total (meta (search/search {:semantic-queries ["sales pipeline"] :limit 1}))))))

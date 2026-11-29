@@ -154,7 +154,7 @@
 
 (defsetting metabot-search-vector-k
   "How many vector hits the `floor` and `nearest` rules of `metabot-search-vector-selection` keep."
-  :type       :integer
+  :type       :positive-integer
   :visibility :internal
   :default    10
   :export?    false)
