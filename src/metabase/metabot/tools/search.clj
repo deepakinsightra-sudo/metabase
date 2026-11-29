@@ -397,7 +397,7 @@
         ;; never returns them, even though the search tools list them as entity types.
         collection-id   (or confined-id collection-id)
         limit           (or limit 50)
-        vector-selection (metabot.settings/metabot-search-vector-selection)
+        vector-rule     (metabot.settings/metabot-search-vector-selection)
         ;; the user's data lens, computed once for every context built below
         lens            {:is-impersonated-user? (perms/impersonated-user?)
                          :is-sandboxed-user?    (perms/sandboxed-user?)
@@ -416,8 +416,8 @@
                                                           :filter-items-in-personal-collection "exclude-others"
                                                           :context                             :metabot
                                                           :archived                            (boolean archived)})
-                                                  (not= :cutoff vector-selection)
-                                                  (assoc :vector-selection vector-selection
+                                                  (not= :cutoff vector-rule)
+                                                  (assoc :vector-selection vector-rule
                                                          :vector-k         (metabot.settings/metabot-search-vector-k))
                                                   use-verified?
                                                   (assoc :curated true)
@@ -481,12 +481,10 @@
         fused           (reciprocal-rank-fusion
                          (for [engine-outcome engine-outcomes]
                            (reciprocal-rank-fusion (keep :ranked engine-outcome))))
-        strong-total    (count (remove weak? fused))
-        fused-ranked    (concat (map #(dissoc % :weak_match) (remove weak? fused))
-                                (filter weak? fused))
+        strong          (remove weak? fused)
+        fused-ranked    (concat (map #(dissoc % :weak_match) strong) (filter weak? fused))
         ;; Paginate and hydrate the fused ranking exactly once. `search-results` slices to
-        ;; [offset, offset+limit) and reports `:total` as the size of the full fused set — so the
-        ;; total is knowable even under multi-query fusion, and only the returned page is hydrated.
+        ;; [offset, offset+limit), so only the returned page is hydrated.
         {:keys [data]}  (search/search-results
                          (search/search-context (merge lens
                                                        {:search-string      nil
@@ -510,7 +508,7 @@
              (validate-and-enrich-documents (boolean archived)))
         (vary-meta assoc
                    ;; Weak hits fill a page but don't count as matches, so a page of them doesn't promise more.
-                   :total strong-total
+                   :total (count strong)
                    :failed-queries (into [] (comp (mapcat :queries) (distinct)) failed)))))
 
 (defn- table-refs->results
@@ -635,7 +633,8 @@
   are the [[search-restrictions]] that explain an empty result."
   [results limit restrictions]
   (let [results-xml                    (llm-shape/search-results->xml results)
-        {:keys [total failed-queries]} (meta results)]
+        {:keys [total failed-queries]} (meta results)
+        weak-count                     (count (filter :weak_match results))]
     (te/lines
      "<result>"
      results-xml
@@ -649,10 +648,10 @@
        (str "The search failed for " (str/join ", " (map #(str "\"" (llm-shape/escape-xml %) "\"") failed-queries))
             ", so these results may be incomplete. "
             "If what you need isn't listed, tell the user the search was incomplete."))
-     (when (and (seq results) (some :weak_match results) (not-every? :weak_match results))
+     (when (< 0 weak-count (count results))
        (str "Results marked weak_match=\"true\" are only loosely related by meaning to the semantic queries. "
             "Check their names and descriptions before using one."))
-     (when (and (seq results) (every? :weak_match results))
+     (when (and (seq results) (= weak-count (count results)))
        ["<no-close-matches>"
         restrictions
         (str "None of these results is close in meaning to the semantic queries. They are the nearest ones found. "

@@ -108,6 +108,11 @@
              (select {:vector-selection :floor :vector-k 1})))
       (is (= [[1 nil] [2 nil] [3 true] [4 nil] [5 nil]]
              (select {:vector-selection :floor :vector-k 3}))))
+    (testing "a rule keeps every hit the keyword arm matched, however far, and marks none of them weak"
+      (let [matched [(doc 7 1.5 true) (doc 8 1.9 true)]]
+        (is (= [[7 nil] [8 nil]]
+               (mapv (juxt :id :weak_match)
+                     (#'semantic.index/select-vector-hits {:vector-selection :nearest :vector-k 1} matched))))))
     (testing "the private keys are removed"
       (is (every? #(not-any? #{::semantic.index/distance ::semantic.index/keyword-match?} (keys %))
                   (#'semantic.index/select-vector-hits {:vector-selection :nearest :vector-k 2} docs))))))

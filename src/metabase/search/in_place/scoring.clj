@@ -384,11 +384,13 @@
        :result (assoc result :all-scores all-scores :relevant-scores relevant-scores)})))
 
 (defn compare-score
-  "Compare maps of scores and results. Must return -1, 0, or 1. The score is assumed to be a vector, and will be
-  compared in order. Equal scores are ordered by model and id, so the same search always returns the same order."
+  "Compare maps of scores and results. Must return -1, 0, or 1.
+  The score is assumed to be a vector, and will be compared in order.
+  Equal scores are ordered by model and id, so the same search always returns the same order."
   [{score-1 :score result-1 :result} {score-2 :score result-2 :result}]
   (let [by-score (compare score-1 score-2)]
     (if (zero? by-score)
+      ;; Most models have integer ids and some have string ones, and `compare` throws on a number against a string.
       (compare [(str (:model result-1)) (str (:id result-1))]
                [(str (:model result-2)) (str (:id result-2))])
       by-score)))

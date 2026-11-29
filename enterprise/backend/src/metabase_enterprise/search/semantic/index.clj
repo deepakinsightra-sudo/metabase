@@ -736,25 +736,25 @@
      :limit (semantic-settings/semantic-search-results-limit)}))
 
 (def ^:private ^:const max-cosine-distance
-  "Cut-off used to filter semantic search results. Under a `:vector-selection` that keeps hits past it, it marks them
-  weak instead."
+  "Cut-off used to filter semantic search results.
+  Under a `:vector-selection` that keeps hits past it, it marks them weak instead."
   0.7)
 
 (defn- distance-cutoff
-  "The distance past which the vector arm drops a hit for `search-context`, or nil when its `:vector-selection` keeps
-  such hits and [[select-vector-hits]] chooses among them after the permission checks."
+  "The distance past which the vector arm drops a hit for `search-context`.
+  Nil when its `:vector-selection` keeps such hits, and [[select-vector-hits]] chooses among them after the permission
+  checks."
   [search-context]
   (when (contains? #{nil :cutoff} (:vector-selection search-context))
     max-cosine-distance))
 
-(defn- within-cutoff
-  "`where` and the cutoff predicate for `cutoff`, either of which may be nil."
-  [cutoff where]
-  (let [clauses (cond-> [] cutoff (conj [:<= :distance cutoff]) where (conj where))]
-    (case (count clauses)
-      0 nil
-      1 (first clauses)
-      (into [:and] clauses))))
+(defn- where-and
+  "The conjunction of the non-nil `clauses`, or nil when there are none."
+  [& clauses]
+  (let [clauses (remove nil? clauses)]
+    (if (next clauses)
+      (into [:and] clauses)
+      (first clauses))))
 
 (defn- hnsw-search-query
   "Build the semantic vector subquery using the HNSW index, applying `filters` after candidate selection."
@@ -779,7 +779,7 @@
                                    [:distance :semantic_distance]])
                     :from [:vector_candidates]
                     :order-by [[:semantic_rank :asc]]}]
-    (if-let [where (within-cutoff cutoff filters)]
+    (if-let [where (where-and (when cutoff [:<= :distance cutoff]) filters)]
       (assoc base-query :where where)
       base-query)))
 
@@ -804,7 +804,7 @@
              :from     [:vector_candidates]
              :order-by [[:semantic_rank :asc]]
              :limit    (semantic-settings/semantic-search-results-limit)}
-      cutoff (assoc :where (within-cutoff cutoff nil)))))
+      cutoff (assoc :where [:<= :distance cutoff]))))
 
 (defn- hnsw-iterative-search-query
   "Build the semantic vector subquery as an index-backed iterative scan with `filters` applied inline."
@@ -828,7 +828,7 @@
                               [:distance :semantic_distance]])
              :from     [:vector_candidates]
              :order-by [[:semantic_rank :asc]]}
-      cutoff (assoc :where (within-cutoff cutoff nil)))))
+      cutoff (assoc :where [:<= :distance cutoff]))))
 
 (defn- vector-search-strategy
   "Resolve the vector-search strategy for `search-context`, falling back to the configured default setting."
@@ -1077,29 +1077,30 @@
   10)
 
 (defn- select-vector-hits
-  "Keep the vector hits of `docs` that the `:vector-selection` of `search-context` asks for, in their order, and mark
-  the kept hits past [[max-cosine-distance]] with `:weak_match`. A hit the keyword arm also matched is always kept and
-  never weak. `docs` have passed the permission and collection checks, so a rule that keeps a count of hits counts
-  ones the user can read."
+  "Keep the vector hits of `docs` that the `:vector-selection` of `search-context` asks for, in their order.
+  Mark the kept hits past [[max-cosine-distance]] with `:weak_match`.
+  A hit the keyword arm also matched is always kept and never weak.
+  `docs` have passed the permission and collection checks, so a rule that keeps a count of hits counts ones the user
+  can read."
   [search-context docs]
   (let [rule        (:vector-selection search-context :cutoff)
         k           (:vector-k search-context default-vector-k)
-        vector-hit? (comp some? ::distance)
+        doc-key     (juxt :model :id)
+        vector-only (filter #(and (::distance %) (not (::keyword-match? %))) docs)
         strong?     #(<= (::distance %) max-cosine-distance)
-        by-distance (sort-by ::distance (filter vector-hit? docs))
-        kept        (case rule
+        weak-keys   (into #{} (comp (remove strong?) (map doc-key)) vector-only)
+        by-distance (sort-by ::distance (filter ::distance docs))
+        kept-keys   (case rule
                       :cutoff  nil
-                      :nearest (set (take k by-distance))
-                      :floor   (let [strong (filter strong? by-distance)]
-                                 (into (set strong)
-                                       (take (max 0 (- k (count strong))) (remove strong? by-distance)))))
-        keep?       (fn [doc]
-                      (or (nil? kept) (::keyword-match? doc) (not (vector-hit? doc)) (contains? kept doc)))
-        weak?       (fn [doc]
-                      (and (vector-hit? doc) (not (::keyword-match? doc)) (not (strong? doc))))]
+                      :nearest (into #{} (map doc-key) (take k by-distance))
+                      :floor   (let [{strong true, weak false} (group-by strong? by-distance)]
+                                 (into #{} (map doc-key) (concat strong (take (- k (count strong)) weak)))))
+        dropped     (if kept-keys
+                      (into #{} (comp (map doc-key) (remove kept-keys)) vector-only)
+                      #{})]
     (into []
-          (comp (filter keep?)
-                (map #(cond-> % (weak? %) (assoc :weak_match true)))
+          (comp (remove (comp dropped doc-key))
+                (map #(cond-> % (weak-keys (doc-key %)) (assoc :weak_match true)))
                 (map #(dissoc % ::distance ::keyword-match?)))
           docs)))
 
@@ -1417,14 +1418,16 @@
                                   :distance)
                     ;; Where the row ranks among the rows the search's filters leave, before the permission checks,
                     ;; and how many of those rows fall within the cutoff.
+                    filters   (search-filters search-context)
+                    counted   (fn [op bound] [:filter :%count.* {:where [op [:raw distance-sql] bound]}])
                     {:keys [closer within]} (when distance
                                               (jdbc/execute-one!
                                                db
                                                (sql-format-quoted
-                                                (cond-> {:select [[[:raw (format "count(*) FILTER (WHERE %s < %s)" distance-sql distance)] :closer]
-                                                                  [[:raw (format "count(*) FILTER (WHERE %s <= %s)" distance-sql max-cosine-distance)] :within]]
+                                                (cond-> {:select [[(counted :< distance) :closer]
+                                                                  [(counted :<= max-cosine-distance) :within]]
                                                          :from   [table]}
-                                                  (search-filters search-context) (assoc :where (search-filters search-context))))
+                                                  filters (assoc :where filters)))
                                                {:builder-fn jdbc.rs/as-unqualified-lower-maps}))
                     details   (cond-> {:distance distance}
                                 closer (assoc :vector-rank (inc closer) :within-cutoff within))
