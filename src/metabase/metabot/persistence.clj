@@ -712,8 +712,8 @@
   ;; Warning: this assumption fails today, because a superuser can post in another user's conversation. The fix needs
   ;; more than the user row's `user_id`.
   ;; TODO: fix this case (BOT-2718).
-  ;; Slack Metabot does not store or replay the block. It sends the full context on every turn (see
-  ;; `metabase.slackbot.streaming`). To store and replay the block there too is a possible improvement.
+  ;; Slack Metabot stores the block and does not replay it. It sends the full context on every turn (see
+  ;; `metabase.slackbot.streaming`). To replay the block there too is a possible improvement.
   (boolean (some (fn [turn-rows]
                    (some-> (replayable-turn turn-rows) :reply stored-context :full))
                  (rows->turns messages))))
