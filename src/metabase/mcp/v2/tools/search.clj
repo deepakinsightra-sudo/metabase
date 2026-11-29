@@ -63,7 +63,8 @@
 ;;; ------------------------------------------------ Projections ---------------------------------------------------
 
 (def ^:private concise-row-keys
-  #{:type :id :name :collection_path :description})
+  ;; `weak_match` is only ever true: a row semantic search found far by meaning, which a client should check.
+  #{:type :id :name :collection_path :description :weak_match})
 
 (projections/register-projection!
  :search-result
@@ -106,7 +107,8 @@
              :base_table_schema      "x"
              :source_card_id         1
              :source_card_name       "x"
-             :source_unavailable     true}})
+             :source_unavailable     true
+             :weak_match             true}})
 
 ;;; --------------------------------------------- Collection paths -------------------------------------------------
 

@@ -7,6 +7,7 @@
    [metabase.lib.core :as lib]
    [metabase.lib.metadata :as lib.metadata]
    [metabase.mcp.v2.message :as message]
+   [metabase.mcp.v2.projections :as projections]
    [metabase.mcp.v2.registry :as registry]
    [metabase.mcp.v2.test-util :as v2.tu]
    [metabase.mcp.v2.tools.search :as tools.search]
@@ -450,6 +451,15 @@
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"browse_"
                           (tools.search/search-tool {:collection_id "root" :type ["dashboard"]}
                                                     {:token-scopes #{"agent:content:read"}})))))
+
+(deftest ^:parallel weak-match-shows-in-search-rows-test
+  (testing "a hit semantic search found far by meaning keeps its weak_match flag, concise or detailed"
+    (let [weak   {:id 1 :type "question" :name "Holidays" :weak_match true}
+          strong {:id 2 :type "question" :name "Pipeline"}]
+      (doseq [fmt [:concise :detailed]]
+        (testing fmt
+          (is (true? (:weak_match (projections/project :search-result fmt weak))))
+          (is (not (contains? (projections/project :search-result fmt strong) :weak_match))))))))
 
 (deftest engine-results-reports-total-test
   (testing "GHY-4137: engine-results passes the engine's total through unchanged"
