@@ -28,7 +28,9 @@
 ;;; with that Card. The QP will resolve this to the correct Database later.
 (mr/def ::saved-questions-virtual-database
   [:=
-   {:description (:doc (meta #'saved-questions-virtual-database-id))}
+   ;; Release CLJS builds strip docstrings from var metadata, see `metabase.shadow.hooks/trim-var-meta`
+   #?(:clj  {:description (:doc (meta #'saved-questions-virtual-database-id))}
+      :cljs {})
    saved-questions-virtual-database-id])
 
 (mr/def ::table

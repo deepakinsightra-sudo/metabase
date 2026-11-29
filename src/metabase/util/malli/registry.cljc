@@ -217,11 +217,21 @@
     :else
     [:schema {:description docstring} schema]))
 
+(defn- remove-descriptions
+  "Remove `:description`s from a schema form. They are only read by [[metabase.util.malli.describe]] for API docs, which
+  never runs in CLJS."
+  [schema]
+  (match/replace-all schema
+    {:description _} (dissoc &match :description)))
+
 #?(:clj
    (defmacro def
      "Like [[clojure.spec.alpha/def]]; add a Malli schema to our registry."
      ([type schema]
-      `(register! ~type ~schema))
+      `(register! ~type ~(macros/case
+                           :clj  schema
+                           ;; Ignore descriptions for CLJS.
+                           :cljs (remove-descriptions schema))))
      ([type docstring schema]
       `(metabase.util.malli.registry/def ~type
          ~(macros/case
