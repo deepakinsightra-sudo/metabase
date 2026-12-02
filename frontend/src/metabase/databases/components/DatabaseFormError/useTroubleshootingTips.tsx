@@ -81,10 +81,10 @@ export const useTroubleshootingTips = (
       {
         key: "permissions" as const,
         // eslint-disable-next-line metabase/no-literal-metabase-strings -- Only visible to admins
-        title: t`Check Metabase user permissions`,
+        title: t`Check Deepak Jagalur user permissions`,
         /* eslint-disable metabase/no-literal-metabase-strings -- Only visible to admins */
         body: c("{0} refers to 'correct permissions'")
-          .jt`Check that Metabase has the ${permissionsLinkContent} or user role for your database.`,
+          .jt`Check that Deepak Jagalur has the ${permissionsLinkContent} or user role for your database.`,
         /* eslint-enable metabase/no-literal-metabase-strings */
       },
       {

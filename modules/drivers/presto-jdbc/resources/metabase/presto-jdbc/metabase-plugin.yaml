@@ -26,7 +26,7 @@ driver:
           required: false
     - name: schema
       display-name: Schema (optional)
-      helper-text: Only add tables to Metabase that come from a specific schema.
+      helper-text: Only add tables to Deepak Jagalur that come from a specific schema.
       placeholder: just_crows
       required: false
     - merge:

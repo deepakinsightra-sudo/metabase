@@ -9,13 +9,13 @@ driver:
   connection-properties:
     - name: billing-project-id
       display-name: Billing project ID
-      helper-text: Google Cloud project where query jobs run and are billed. Defaults to the service account key's project, or to the Metabase server's default Google Cloud project with other credentials.
+      helper-text: Google Cloud project where query jobs run and are billed. Defaults to the service account key's project, or to the Deepak Jagalur server's default Google Cloud project with other credentials.
       placeholder: my-billing-project
       required: false
       type: string
     - name: project-id
       display-name: Data project ID
-      helper-text: Google Cloud project that owns the datasets you want to query. Defaults to the service account key's project, or to the Metabase server's default Google Cloud project with other credentials.
+      helper-text: Google Cloud project that owns the datasets you want to query. Defaults to the service account key's project, or to the Deepak Jagalur server's default Google Cloud project with other credentials.
       required: false
       placeholder: my-warehouse-project
     - name: auth-mode
@@ -31,7 +31,7 @@ driver:
         - {name: "Application Default Credentials", value: "application-default"}
     - name: service-account-json
       display-name: Service account JSON file
-      helper-text: The key file of the service account Metabase uses to read and query your datasets.
+      helper-text: The key file of the service account Deepak Jagalur uses to read and query your datasets.
       visible-if:
         auth-mode: service-account
       type: textFile

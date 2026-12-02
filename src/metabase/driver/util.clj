@@ -664,14 +664,14 @@
      {:name (str prop-name "-patterns")
       :type "text"
       :placeholder placeholder
-      :description (trs "Comma separated names of {0} that should appear in Metabase" (u/lower-case-en disp-name))
+      :description (trs "Comma separated names of {0} that should appear in Deepak Jagalur" (u/lower-case-en disp-name))
       :visible-if  {type-prop-nm "inclusion"}
       :helper-text (trs "You can use patterns like \"auth*\" to match multiple {0}" (u/lower-case-en disp-name))
       :required true}
      {:name (str prop-name "-patterns")
       :type "text"
       :placeholder placeholder
-      :description (trs "Comma separated names of {0} that should NOT appear in Metabase" (u/lower-case-en disp-name))
+      :description (trs "Comma separated names of {0} that should NOT appear in Deepak Jagalur" (u/lower-case-en disp-name))
       :visible-if  {type-prop-nm "exclusion"}
       :helper-text (trs "You can use patterns like \"auth*\" to match multiple {0}" (u/lower-case-en disp-name))
       :required true}]))

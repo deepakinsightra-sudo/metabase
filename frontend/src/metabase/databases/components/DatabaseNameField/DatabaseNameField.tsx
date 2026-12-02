@@ -36,7 +36,9 @@ export const DatabaseNameField = ({
       )}
       rightSection={
         // eslint-disable-next-line metabase/no-literal-metabase-strings -- Admin settings
-        <Tooltip label={t`Choose what this data will be called in Metabase.`}>
+        <Tooltip
+          label={t`Choose what this data will be called in Deepak Jagalur.`}
+        >
           <Icon name="info" />
         </Tooltip>
       }

@@ -25,7 +25,7 @@ driver:
     - name: schema
       display-name: Schema (optional)
       required: false
-      helper-text: Only add tables to Metabase that come from a specific schema.
+      helper-text: Only add tables to Deepak Jagalur that come from a specific schema.
     - merge:
         - user
         - required: false

@@ -136,7 +136,7 @@
   (->>
    [{:name         "db"
      :display-name (tru "Connection String")
-     :helper-text (deferred-tru "The local path relative to where Metabase is running from. Your string should not include the .mv.db extension.")
+     :helper-text (deferred-tru "The local path relative to where Deepak Jagalur is running from. Your string should not include the .mv.db extension.")
      :placeholder  (str "file:/" (deferred-tru "Users/camsaul/bird_sightings/toucans"))
      :required     true}
     driver.common/cloud-ip-address-info

@@ -84,7 +84,7 @@ driver:
         auth-mode: ad-service-principal-certificate
     - name: ad-managed-identity-client-id
       display-name: Managed identity client ID
-      helper-text: Optional. Fill in for a user-assigned managed identity; leave blank to use the default identity attached to the Metabase host.
+      helper-text: Optional. Fill in for a user-assigned managed identity; leave blank to use the default identity attached to the Deepak Jagalur host.
       placeholder: 00000000-0000-0000-0000-000000000000
       visible-if:
         auth-mode: ad-managed-identity

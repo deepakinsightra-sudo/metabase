@@ -46,14 +46,14 @@ driver:
         auth-mode: wif
     - name: wif-token
       display-name: OIDC token
-      helper-text: Paste a JWT for a one-off test. Metabase does not refresh tokens.
+      helper-text: Paste a JWT for a one-off test. Deepak Jagalur does not refresh tokens.
       type: password
       placeholder: "eyJhbGciOi..."
       visible-if:
         wif-provider: OIDC
     - name: wif-token-file-path
       display-name: OIDC token file path
-      helper-text: A file readable by the Metabase server (e.g. a Kubernetes projected token). Preferred over a pasted JWT because the driver re-reads it per connection.
+      helper-text: A file readable by the Deepak Jagalur server (e.g. a Kubernetes projected token). Preferred over a pasted JWT because the driver re-reads it per connection.
       type: string
       placeholder: "/var/run/secrets/tokens/oidc-token"
       visible-if:

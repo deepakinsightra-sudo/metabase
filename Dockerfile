@@ -2,7 +2,7 @@
 # STAGE 1: builder
 ###################
 
-FROM node:22-bullseye AS builder
+FROM node:22-bookworm AS builder
 
 ARG MB_EDITION=oss
 ARG VERSION
@@ -25,6 +25,9 @@ COPY . .
 
 # version is pulled from git, but git doesn't trust the directory due to different owners
 RUN git config --global --add safe.directory /home/node
+
+# strip Windows (CRLF) line endings from shell scripts when building from a Windows checkout
+RUN find bin -type f -name "*.sh" -exec sed -i 's/\r$//' {} +
 
 # install bun for frontend dependencies
 RUN npm install -g bun
@@ -67,6 +70,7 @@ RUN cat /app/certs/blocked.certs >> /opt/java/openjdk/lib/security/blocked.certs
 # add Metabase script and uberjar
 COPY --from=builder /home/node/target/uberjar/metabase.jar /app/
 COPY bin/docker/run_metabase.sh /app/
+RUN sed -i 's/\r$//' /app/run_metabase.sh && chmod +x /app/run_metabase.sh
 
 # expose our default runtime port
 EXPOSE 3000

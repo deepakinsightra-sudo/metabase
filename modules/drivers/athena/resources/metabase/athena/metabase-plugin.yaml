@@ -39,7 +39,7 @@ driver:
     - name: hostname
       display-name: Full hostname
       placeholder: "Optional"
-      helper-text: "This is useful when Metabase is deployed on a VPC or AWS Secret Cloud."
+      helper-text: "This is useful when Deepak Jagalur is deployed on a VPC or AWS Secret Cloud."
       required: false
     - name: dbname
       display-name: Specific database
